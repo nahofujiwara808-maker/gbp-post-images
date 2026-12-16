@@ -17,17 +17,18 @@ COLORS = {
     "事務所案内": ("#F4F0E8", "#343D36"),
 }
 
-def wrap(draw, text, font, width):
-    lines, line = [], ""
-    for char in text:
-        if line and draw.textlength(line + char, font=font) > width:
-            lines.append(line)
-            line = char
-        else:
-            line += char
-    if line:
-        lines.append(line)
-    return lines
+# Explicit phrase boundaries for long titles; no arbitrary line wrapping.
+BREAKS = {
+    "相続登記を後回しにしない": "相続登記を\n後回しにしない",
+    "住所が異なる登記名義人": "住所が異なる\n登記名義人",
+    "出生から死亡までの戸籍": "出生から死亡までの\n戸籍",
+    "財産が後から見つかった": "財産が後から\n見つかった",
+    "遺言書を作るタイミング": "遺言書を作る\nタイミング",
+    "財産の整理から始める遺言": "財産の整理から\n始める遺言",
+    "相続放棄を考えている方へ": "相続放棄を\n考えている方へ",
+    "複数の銀行の相続手続き": "複数の銀行の\n相続手続き",
+    "司法書士に相談する前に": "司法書士に\n相談する前に",
+}
 
 def main():
     p = argparse.ArgumentParser()
@@ -36,7 +37,9 @@ def main():
     p.add_argument("--output", default="generated")
     args = p.parse_args()
     logo = Image.open(args.logo).convert("RGBA")
-    logo.thumbnail((360, 130), Image.Resampling.LANCZOS)
+    logo = logo.crop(logo.getchannel("A").getbbox())
+    scale = min(260 / logo.width, 145 / logo.height)
+    logo = logo.resize((round(logo.width * scale), round(logo.height * scale)), Image.Resampling.LANCZOS)
     posts = json.loads(Path("titles.json").read_text(encoding="utf-8"))
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
@@ -46,12 +49,16 @@ def main():
         draw = ImageDraw.Draw(image)
         small = ImageFont.truetype(args.font, 42)
         draw.text((100, 100), post["category"], font=small, fill=fg)
+        headline = BREAKS.get(post["title"], post["title"])
+        assert headline.replace("\n", "") == post["title"]
+        lines = headline.splitlines()
         for size in range(86, 39, -2):
             font = ImageFont.truetype(args.font, size)
-            lines = wrap(draw, post["title"], font, 960)
-            if len(lines) <= 3:
+            if all(draw.textlength(line, font=font) <= 960 for line in lines):
                 break
-        draw.multiline_text((600, 420), "\n".join(lines), font=font,
+        else:
+            raise ValueError("Title too wide: " + post["title"])
+        draw.multiline_text((600, 420), headline, font=font,
                             fill=fg, anchor="mm", align="center", spacing=24)
         image.paste(logo, ((1200-logo.width)//2, 770-logo.height//2), logo)
         image.save(out / f"{i:03d}.jpg", quality=95, optimize=True)
