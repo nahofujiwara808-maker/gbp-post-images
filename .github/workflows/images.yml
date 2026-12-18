@@ -25,12 +25,12 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk
           pip install Pillow
           python generate_images.py --font /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc --output images
-          test "$(find images -name '*.jpg' | wc -l)" -eq 90
+          python -c 'import json; from pathlib import Path; n=len(json.loads(Path("titles.json").read_text())); assert {p.name for p in Path("images").glob("*.jpg")} == {f"{i:03d}.jpg" for i in range(1,n+1)}'
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add images
           if ! git diff --cached --quiet; then
-            git commit -m "Generate 90 branded post images"
+            git commit -m "Generate branded post images"
             git push
           fi
